@@ -1,0 +1,2378 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Дашборд Результатов Обучения</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script>
+      // Fallback loader if primary CDN is blocked
+      (function(){
+        function load(src, cb){
+          var s=document.createElement('script');
+          s.src=src;
+          s.async=true;
+          s.onload=function(){cb(true)};
+          s.onerror=function(){cb(false)};
+          document.head.appendChild(s);
+        }
+        function ensureXLSX(done){
+          if (typeof XLSX !== "undefined") return done(true);
+          var sources=[
+            "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+            "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"
+          ];
+          (function next(i){
+            if (typeof XLSX !== "undefined") return done(true);
+            if (i>=sources.length) return done(false);
+            load(sources[i], function(ok){ next(i+1); });
+          })(0);
+        }
+        window.__ensureXLSX = ensureXLSX;
+      })();
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .header h1 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 28px;
+        }
+
+        .file-upload-section {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+        }
+
+        .file-input-wrapper input[type="file"] {
+            position: absolute;
+            left: -9999px;
+        }
+
+        .btn-upload {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .btn-upload:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .file-status {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .file-status.loaded {
+            color: #27ae60;
+            font-weight: 600;
+        }
+
+        .file-status.error {
+            color: #e74c3c;
+            font-weight: 600;
+        }
+
+        .controls {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        .control-group:last-child {
+            margin-bottom: 0;
+        }
+
+        .control-label {
+            display: block;
+            color: #555;
+            font-weight: 600;
+            margin-bottom: 10px;
+            font-size: 13px;
+        }
+
+        .control-search, select, input[type="text"] {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            font-family: inherit;
+        }
+
+        .control-search:focus, select:focus, input[type="text"]:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .btn-reset {
+            background: #95a5a6;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+
+        .btn-reset:hover {
+            background: #7f8c8d;
+        }
+
+        .btn-download {
+            background: #27ae60;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+
+        .btn-download:hover {
+            background: #229954;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .metric-card {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+
+        .metric-label {
+            color: #999;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+        }
+
+        .metric-value {
+            color: #333;
+            font-size: 32px;
+            font-weight: 700;
+        }
+
+        .metric-card.primary .metric-value {
+            color: #667eea;
+        }
+
+        .metric-card.success .metric-value {
+            color: #27ae60;
+        }
+
+        .metric-card.warning .metric-value {
+            color: #f39c12;
+        }
+
+        .metric-card.info .metric-value {
+            color: #3498db;
+        }
+
+        .content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .chart-container {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .chart-title {
+            color: #333;
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 20px;
+        }
+
+        .chart-bar {
+            margin-bottom: 15px;
+        }
+
+        .chart-label {
+            color: #666;
+            font-size: 13px;
+            margin-bottom: 5px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .bar {
+            height: 24px;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            border-radius: 4px;
+            transition: all 0.3s;
+        }
+
+        .bar:hover {
+            box-shadow: 0 2px 8px rgba(102, 126, 234, 0.4);
+        }
+
+        .table-container {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            grid-column: 1 / -1;
+            overflow-x: auto;
+        }
+
+        .table-title {
+            color: #333;
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .table-search {
+            flex: 1;
+            max-width: 300px;
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 13px;
+        }
+
+
+        
+        .col-filter-wrap {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+
+        .col-date {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 12px;
+            font-family: inherit;
+        }
+
+        .col-date:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.08);
+        }
+
+
+        /* Компактные датовые фильтры в строке фильтров таблицы */
+        .table-filter-row .col-date-from,
+        .table-filter-row .col-date-to {
+            width: 112px;
+            min-width: 112px;
+            padding: 6px 8px;
+            font-size: 12px;
+        }
+        .table-filter-row .date-range-wrap {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .breakdown-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .breakdown-table th {
+            background: #f8f9fa;
+            border-bottom: 2px solid #e9ecef;
+        }
+
+        .breakdown-table td, .breakdown-table th {
+            padding: 10px 12px;
+            border-bottom: 1px solid #e9ecef;
+        }
+
+        .pct {
+            font-weight: 700;
+        }
+
+        .pct.good { color: #27ae60; }
+        .pct.bad { color: #e74c3c; }
+.table-filter-row th {
+            padding: 8px 12px;
+            background: #fafafa;
+        }
+
+        .col-filter {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 12px;
+            font-family: inherit;
+        }
+
+        .col-filter:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.08);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        thead {
+            background: #f8f9fa;
+            border-bottom: 2px solid #e9ecef;
+        }
+
+        th {
+            color: #555;
+            font-weight: 600;
+            padding: 12px;
+            text-align: left;
+        }
+
+        td {
+            padding: 12px;
+            border-bottom: 1px solid #e9ecef;
+            color: #666;
+        }
+
+        tbody tr:hover {
+            background: #f8f9fa;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-completed {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status-overdue {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .status-in-progress {
+            background: #cfe2ff;
+            color: #084298;
+        }
+
+        .status-not-started {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #999;
+        }
+
+        .empty-state p {
+            font-size: 16px;
+            margin-bottom: 10px;
+        }
+
+        .search-dropdown {
+            position: absolute;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            max-height: 200px;
+            overflow-y: auto;
+            width: 100%;
+            z-index: 100;
+            display: none;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            top: 100%;
+            left: 0;
+        }
+
+        .search-dropdown.active {
+            display: block;
+        }
+
+        .search-item {
+            padding: 10px 15px;
+            border-bottom: 1px solid #eee;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .search-item:hover {
+            background: #f8f9fa;
+        }
+
+        @media (max-width: 768px) {
+
+            .content {
+                grid-template-columns: 1fr;
+            }
+
+            .metrics {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .file-upload-section {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .btn-upload {
+                width: 100%;
+                text-align: center;
+            }
+
+            .table-title {
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .table-search {
+                max-width: 100%;
+            }
+        }
+
+    
+        /* Компактные датовые фильтры в таблице */
+        .table-filter-row input[type="date"] {
+            width: 128px;
+            min-width: 128px;
+            padding: 6px 8px;
+            font-size: 12px;
+        }
+        .table-filter-row .date-range-wrap {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+
+        .btn-secondary {
+            background: #f3f4f6;
+            color: #111827;
+            border: 1px solid #e5e7eb;
+            padding: 10px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+        .btn-secondary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 18px rgba(0,0,0,0.08);
+        }
+        .admin-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: #6b7280;
+            margin-left: 10px;
+            user-select: none;
+        }
+        .admin-badge.on {
+            color: #059669;
+            font-weight: 700;
+        }
+        /* Modal */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.45);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            padding: 20px;
+        }
+        .modal-overlay.show { display: flex; }
+        .modal {
+            width: 100%;
+            max-width: 460px;
+            background: #ffffff;
+            border-radius: 14px;
+            box-shadow: 0 24px 60px rgba(0,0,0,0.22);
+            overflow: hidden;
+        }
+        .modal-header {
+            padding: 16px 18px;
+            border-bottom: 1px solid #eef2f7;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .modal-title {
+            font-size: 16px;
+            font-weight: 800;
+            color: #111827;
+        }
+        .modal-body {
+            padding: 18px;
+        }
+        .modal-body p {
+            margin: 0 0 12px;
+            color: #6b7280;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        .modal-input {
+            width: 100%;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            padding: 12px 12px;
+            font-size: 14px;
+            outline: none;
+        }
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            padding: 0 18px 18px;
+        }
+        .modal-close {
+            border: none;
+            background: transparent;
+            font-size: 18px;
+            cursor: pointer;
+            color: #6b7280;
+        }
+
+</style>
+</head>
+<body>
+    <div class="container">
+        <!-- Заголовок и загрузка файла -->
+        <div class="header">
+            <h1>📊 Дашборд Результатов Обучения</h1>
+            <p style="color: #888; font-size: 14px; margin-bottom: 20px;">Анализ прохождения курсов по отделам и должностям</p>
+            
+            <div class="file-upload-section">
+                <div class="file-input-wrapper" style="position: relative;">
+                    <!-- Важно: file input не должен быть display:none, иначе в некоторых браузерах диалог может не открываться -->
+                    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="position:absolute; left:-9999px; width:1px; height:1px; opacity:0;" />
+                    <div id="adminUploadControls" style="display:none;">
+                        <label class="btn-upload" id="uploadBtn" for="fileInput" style="cursor: pointer; display:inline-block;">
+                            📁 Загрузить файл Excel
+                        </label>
+                    </div>
+                    <button class="btn-secondary" id="adminLoginBtn" type="button">🔒 Войти для загрузки</button>
+                    <button class="btn-secondary" id="adminLogoutBtn" type="button" style="display:none;">🚪 Выйти</button>
+                    <span class="admin-badge" id="adminBadge">Режим просмотра</span>
+                </div>
+                <div class="file-status" id="fileStatus">Файл не загружен</div>
+                <div style="color: #888; font-size: 12px;">Загружено: <span id="lastUploadTime">—</span></div>
+            </div>
+        </div>
+
+        <!-- Фильтры -->
+
+        <div class="controls" id="controlsPanel" style="display: none;">
+            <div style="display: grid; gap: 15px;">
+                <!-- 1-я строка: основные фильтры -->
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
+                    <div class="control-group">
+                        <label class="control-label">Родительский отдел</label>
+                        <input type="text" class="control-search" id="parentDeptSearch" placeholder="Поиск или выбор..." onkeyup="showFilterDropdown('parentDept')" onclick="showFilterDropdown('parentDept')">
+                        <div class="search-dropdown" id="parentDeptDropdown"></div>
+                    </div>
+                    <div class="control-group">
+                        <label class="control-label">Отдел</label>
+                        <input type="text" class="control-search" id="departmentSearch" placeholder="Поиск или выбор..." onkeyup="showFilterDropdown('department')" onclick="showFilterDropdown('department')">
+                        <div class="search-dropdown" id="departmentDropdown"></div>
+                    </div>
+                    <div class="control-group">
+                        <label class="control-label">Должность</label>
+                        <input type="text" class="control-search" id="positionSearch" placeholder="Поиск или выбор..." onkeyup="showFilterDropdown('position')" onclick="showFilterDropdown('position')">
+                        <div class="search-dropdown" id="positionDropdown"></div>
+                    </div>
+                    <div class="control-group">
+                        <label class="control-label">Курс</label>
+                        <input type="text" class="control-search" id="courseSearch" placeholder="Поиск или выбор..." onkeyup="showFilterDropdown('course')" onclick="showFilterDropdown('course')">
+                        <div class="search-dropdown" id="courseDropdown"></div>
+                    </div>
+                    <div class="control-group">
+                        <label class="control-label">ФИО пользователя</label>
+                        <input type="text" class="control-search" id="userSearch" placeholder="Поиск или выбор..." onkeyup="showFilterDropdown('user')" onclick="showFilterDropdown('user')">
+                        <div class="search-dropdown" id="userDropdown"></div>
+                    </div>
+                </div>
+
+                <!-- 2-я строка: даты (на одном уровне) -->
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 15px;">
+                    <div class="control-group">
+                        <label class="control-label">Дата назначения (с ... по)</label>
+                        <div style="display:flex; gap:8px;">
+                            <input type="date" class="control-search" id="assignFrom" placeholder="с">
+                            <input type="date" class="control-search" id="assignTo" placeholder="по">
+                        </div>
+                    </div>
+                    <div class="control-group">
+                        <label class="control-label">Дата завершения (с ... по)</label>
+                        <div style="display:flex; gap:8px;">
+                            <input type="date" class="control-search" id="completeFrom" placeholder="с">
+                            <input type="date" class="control-search" id="completeTo" placeholder="по">
+                        </div>
+                    </div>
+                </div>
+            </div>
+<div style="display: flex; gap: 10px; margin-top: 15px; flex-wrap: wrap;">
+                <button class="btn-reset" onclick="resetFilters()">🔄 Сбросить фильтры</button>
+                <button class="btn-download" onclick="downloadData()">📥 Скачать результат</button>
+            </div>
+        </div>
+
+        <!-- Метрики -->
+        <div class="metrics" id="metricsPanel" style="display: none;">
+            <div class="metric-card primary">
+                <div class="metric-label">Всего записей</div>
+                <div class="metric-value" id="totalCount">0</div>
+            </div>
+            <div class="metric-card success">
+                <div class="metric-label">Завершено</div>
+                <div class="metric-value" id="completedCount">0</div>
+            </div>
+            <div class="metric-card warning">
+                <div class="metric-label">Просрочено</div>
+                <div class="metric-value" id="overdueCount">0</div>
+            </div>
+            <div class="metric-card info">
+                <div class="metric-label">Средняя обученность</div>
+                <div class="metric-value" id="avgProgress">0%</div>
+            </div>
+        </div>
+
+        
+        <!-- Разбивка по выбранному фильтру -->
+        <div class="chart-container" id="breakdownPanel" style="display: none; margin-bottom: 30px;">
+            <div class="chart-title" id="breakdownTitle">Разбивка</div>
+            <div id="breakdownContent"></div>
+        </div>
+
+<!-- Таблица данных -->
+        <div class="table-container" id="tablePanel" style="display: none;">
+            <div class="table-title">
+                <span id="tableTitle">Детали</span>
+                <input type="text" class="table-search" id="tableSearch" placeholder="🔍 Поиск в таблице..." onkeyup="filterTable()">
+            </div>
+            <div id="tableContent"></div>
+        </div>
+    </div>
+
+</div>
+
+    <!-- Admin login modal -->
+    <div class="modal-overlay" id="adminModal" aria-hidden="true">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+            <div class="modal-header">
+                <div class="modal-title" id="adminModalTitle">🔒 Доступ к загрузке файла</div>
+                <button class="modal-close" id="adminModalClose" type="button" aria-label="Закрыть">✕</button>
+            </div>
+            <div class="modal-body">
+                <p>Введите пароль администратора, чтобы включить загрузку Excel. Остальным пользователям будет доступен только просмотр и фильтры.</p>
+                <input class="modal-input" id="adminPasswordInput" type="password" placeholder="Пароль" autocomplete="current-password" />
+                <div style="height:10px"></div>
+                <div id="adminModalError" style="display:none; color:#dc2626; font-size:12px; font-weight:700;">Неверный пароль</div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn-secondary" id="adminModalCancel" type="button">Отмена</button>
+                <button class="btn-upload" id="adminModalOk" type="button" style="padding:10px 16px; border-radius:10px;">Войти</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let rawData = [];
+        let filteredData = [];
+        let filterOptions = {};
+        let filterCache = {};
+        let filterTimeouts = {};
+        let dataIndex = {}; // Индекс для быстрого поиска
+        let debounceTimer = null;
+
+
+        // Состояние разбивки (пагинация/экспорт)
+        let breakdownState = {
+            mode: null,
+            groupBy: null,
+            label: '',
+            rows: [],
+            page: 1,
+            pageSize: 20,
+            extra: {}
+        };
+
+        // --- Admin gate (GitHub Pages) ---
+        // ВАЖНО: это client-side защита. Скрывает загрузку от обычных пользователей,
+        // но человек с DevTools может увидеть пароль в исходнике.
+        // Поменяйте пароль ниже на свой.
+        const ADMIN_PASSWORD = '5675';
+
+        function isAdmin() {
+            return sessionStorage.getItem('dashboardAdmin') === '1';
+        }
+
+        function setAdmin(on) {
+            sessionStorage.setItem('dashboardAdmin', on ? '1' : '0');
+            updateAdminUI();
+        }
+
+        function updateAdminUI() {
+            const adminUploadControls = document.getElementById('adminUploadControls');
+            const loginBtn = document.getElementById('adminLoginBtn');
+            const logoutBtn = document.getElementById('adminLogoutBtn');
+            const badge = document.getElementById('adminBadge');
+            const adminOn = isAdmin();
+
+            if (adminUploadControls) adminUploadControls.style.display = adminOn ? 'inline-block' : 'none';
+            if (loginBtn) loginBtn.style.display = adminOn ? 'none' : 'inline-block';
+            if (logoutBtn) logoutBtn.style.display = adminOn ? 'inline-block' : 'none';
+
+            if (badge) {
+                badge.textContent = adminOn ? 'Админ: загрузка включена' : 'Режим просмотра';
+                badge.classList.toggle('on', adminOn);
+            }
+        }
+
+        function openAdminModal() {
+            const modal = document.getElementById('adminModal');
+            const input = document.getElementById('adminPasswordInput');
+            const err = document.getElementById('adminModalError');
+            if (!modal) return;
+            if (err) err.style.display = 'none';
+            modal.classList.add('show');
+            modal.setAttribute('aria-hidden', 'false');
+            setTimeout(() => { if (input) input.focus(); }, 0);
+        }
+
+        function closeAdminModal() {
+            const modal = document.getElementById('adminModal');
+            if (!modal) return;
+            modal.classList.remove('show');
+            modal.setAttribute('aria-hidden', 'true');
+        }
+
+        function initAdminGate() {
+            updateAdminUI();
+
+            const loginBtn = document.getElementById('adminLoginBtn');
+            const logoutBtn = document.getElementById('adminLogoutBtn');
+            const closeBtn = document.getElementById('adminModalClose');
+            const cancelBtn = document.getElementById('adminModalCancel');
+            const okBtn = document.getElementById('adminModalOk');
+            const overlay = document.getElementById('adminModal');
+            const input = document.getElementById('adminPasswordInput');
+            const err = document.getElementById('adminModalError');
+
+            function tryLogin() {
+                const val = (input ? input.value : '').trim();
+                if (val === ADMIN_PASSWORD) {
+                    setAdmin(true);
+                    closeAdminModal();
+                    if (input) input.value = '';
+                } else {
+                    if (err) err.style.display = 'block';
+                    if (input) input.select();
+                }
+            }
+
+            if (loginBtn) loginBtn.addEventListener('click', openAdminModal);
+            if (logoutBtn) logoutBtn.addEventListener('click', () => setAdmin(false));
+
+            if (closeBtn) closeBtn.addEventListener('click', closeAdminModal);
+            if (cancelBtn) cancelBtn.addEventListener('click', closeAdminModal);
+            if (okBtn) okBtn.addEventListener('click', tryLogin);
+
+            if (input) {
+                input.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') tryLogin();
+                    if (e.key === 'Escape') closeAdminModal();
+                });
+            }
+
+            if (overlay) {
+                overlay.addEventListener('click', (e) => {
+                    if (e.target === overlay) closeAdminModal();
+                });
+            }
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') closeAdminModal();
+            });
+        }
+
+
+
+
+        function parseAnyDateToTs(value) {
+            if (value === null || value === undefined) return null;
+            if (value instanceof Date) {
+                const t = value.getTime();
+                return Number.isFinite(t) ? t : null;
+            }
+            // numeric excel serial
+            if (typeof value === 'number' && Number.isFinite(value)) {
+                // Excel serial date (days since 1899-12-30)
+                const ms = Math.round((value - 25569) * 86400 * 1000);
+                return Number.isFinite(ms) ? ms : null;
+            }
+            const s = String(value).trim();
+            if (!s) return null;
+
+            // yyyy-mm-dd (from <input type=date>)
+            if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+                const d = new Date(s.substring(0,10) + 'T00:00:00');
+                const t = d.getTime();
+                return Number.isFinite(t) ? t : null;
+            }
+
+            // dd.mm.yyyy or dd.mm.yyyy hh:mm[:ss]
+            const m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+            if (m) {
+                const day = int(m[1]);
+                const mon = int(m[2]) - 1;
+                const year = int(m[3]);
+                const hh = m[4] ? int(m[4]) : 0;
+                const mm = m[5] ? int(m[5]) : 0;
+                const ss = m[6] ? int(m[6]) : 0;
+                const d = new Date(year, mon, day, hh, mm, ss);
+                const t = d.getTime();
+                return Number.isFinite(t) ? t : null;
+            }
+
+            // last resort: Date.parse
+            const t = Date.parse(s);
+            return Number.isFinite(t) ? t : null;
+
+            function int(x){
+                const n = parseInt(x, 10);
+                return Number.isFinite(n) ? n : 0;
+            }
+        }
+
+
+        // Восстановление данных из localStorage или IndexedDB при загрузке страницы
+        window.addEventListener('load', function onLoadInit() {
+            console.log('📢 Страница загружена, инициализация...');
+
+            // Инициализируем обработчики сразу, даже если XLSX ещё не подгрузился
+            initFileUpload();
+            initAdminGate();
+            initFileButton();
+
+            // Пробуем обеспечить XLSX (основной CDN + fallback-источники)
+            const setLibStatus = (ok) => {
+                const statusEl = document.getElementById('fileStatus');
+                if (!statusEl) return;
+                if (ok) {
+                    console.log('✅ XLSX доступен');
+                    // если ранее был текст про отсутствие библиотеки, уберём
+                    if (statusEl.textContent.includes('Библиотека XLSX')) {
+                        statusEl.textContent = 'Файл не загружен';
+                        statusEl.classList.remove('error');
+                    }
+                } else {
+                    console.warn('⚠️ XLSX не удалось загрузить. XLSX/XLS файлы не будут обработаны, но CSV будет работать.');
+                    statusEl.textContent = '⚠️ XLSX не загружен: XLSX/XLS не прочитать. CSV будет работать.';
+                    statusEl.classList.add('error');
+                }
+            };
+
+            if (typeof window.__ensureXLSX === 'function') {
+                window.__ensureXLSX(setLibStatus);
+            } else {
+                // если fallback-лоадер по какой-то причине не вставился
+                setLibStatus(typeof XLSX !== 'undefined');
+            }
+
+
+            // Небольшая задержка, чтобы DOM точно отрисовался
+            setTimeout(function() {
+                const savedData = localStorage.getItem('dashboardData');
+                if (savedData) {
+                    try {
+                        console.log('ℹ️ Попытка восстановления из localStorage...');
+                        rawData = JSON.parse(savedData);
+                        console.log('✓ Данные восстановлены из localStorage:', rawData.length);
+                        showData();
+                    } catch (e) {
+                        console.error('Ошибка парсинга localStorage:', e);
+                        localStorage.removeItem('dashboardData');
+                        localStorage.removeItem('dashboardTime');
+                        restoreFromIndexedDB(function() {
+                            if (rawData.length > 0) showData();
+                        });
+                    }
+                } else {
+                    console.log('ℹ️ Данных в localStorage не найдено, проверяем IndexedDB...');
+                    restoreFromIndexedDB(function() {
+                        if (rawData.length > 0) showData();
+                    });
+                }
+            }, 100);
+        }, false);
+
+
+        // Очистка при выборе нового файла (улучшенная версия)
+        function initFileButton() {
+            const fileInput = document.getElementById('fileInput');
+            const uploadBtn = document.getElementById('uploadBtn');
+            
+            if (!fileInput || !uploadBtn) {
+                setTimeout(initFileButton, 100);
+                return;
+            }
+            
+            uploadBtn.addEventListener('click', function(){
+                // Сброс, чтобы повторный выбор того же файла тоже сработал
+                fileInput.value = '';
+                // Важно: НЕ вызываем fileInput.click(); открытие диалога делает label
+            });
+        }
+
+
+        function restoreData() {
+            const savedData = localStorage.getItem('dashboardData');
+            if (savedData) {
+                rawData = JSON.parse(savedData);
+                showData();
+            }
+        }
+
+        function showData() {
+            console.log('🎯 showData() вызвана, записей в rawData:', rawData.length);
+            if (rawData.length === 0) {
+                console.error('⚠️ ОШИБКА: rawData пуста! Данные не загружены');
+                document.getElementById('fileStatus').textContent = 'Ошибка: данные не загружены';
+                document.getElementById('fileStatus').classList.add('error');
+                return;
+            }
+            
+            console.log('✅ showData выполняется, отображаем данные...');
+            document.getElementById('fileStatus').textContent = `✓ Загружено ${rawData.length} записей`;
+            document.getElementById('fileStatus').classList.add('loaded');
+            const savedTime = localStorage.getItem('dashboardTime');
+            if (savedTime) {
+                document.getElementById('lastUploadTime').textContent = savedTime;
+            }
+            
+            document.getElementById('controlsPanel').style.display = 'block';
+            document.getElementById('metricsPanel').style.display = 'grid';
+            document.getElementById('tablePanel').style.display = 'block';
+            const cp = document.getElementById('contentPanel');
+            if (cp) cp.style.display = 'none';
+            
+            populateFilters();
+            updateDashboard();
+        }
+
+        // Простенький CSV-парсер (поддержка ; и , как разделителей)
+        function parseCSV(text) {
+            const normalized = String(text || '')
+                .replace(/\r\n/g, '\n')
+                .replace(/\r/g, '\n');
+            const lines = normalized.split('\n').filter(l => l.trim() !== '');
+            if (!lines.length) return [];
+
+            // Определяем разделитель: ;, таб, или ,
+            const first = lines[0];
+            const delim = (first.includes(';') && !first.includes(',')) ? ';' : (first.includes('	') ? '	' : ',');
+            const headers = first.split(delim).map(h => h.trim());
+
+            const out = [];
+            for (let i = 1; i < lines.length; i++) {
+                const row = lines[i].split(delim);
+                const obj = {};
+                for (let j = 0; j < headers.length; j++) {
+                    const key = headers[j] || ('col' + j);
+                    obj[key] = (row[j] ?? '').trim();
+                }
+                out.push(obj);
+            }
+            return out;
+        }
+
+        // Обработка загрузки файла
+        function initFileUpload() {
+            const fileInput = document.getElementById('fileInput');
+            if (!fileInput) return;
+            
+            fileInput.addEventListener('change', function(e) {
+                if (!isAdmin()) {
+                    // Если кто-то открыл диалог через DevTools, все равно не принимаем файл
+                    try { e.target.value = ''; } catch (__) {}
+                    document.getElementById('fileStatus').textContent = '🔒 Загрузка доступна только администратору';
+                    document.getElementById('fileStatus').classList.remove('loaded');
+                    document.getElementById('fileStatus').classList.add('error');
+                    openAdminModal();
+                    return;
+                }
+
+                const file = e.target.files[0];
+                if (!file) {
+                    console.log('❌ Файл не выбран');
+                    return;
+                }
+
+                console.log('📁 Файл выбран:', file.name, 'размер:', file.size, 'тип:', file.type);
+                document.getElementById('fileStatus').textContent = '⏳ Загрузка...';
+                document.getElementById('fileStatus').classList.remove('error', 'loaded');
+
+                const fileNameLower = (file.name || '').toLowerCase();
+                const isCSV = fileNameLower.endsWith('.csv') || (file.type || '').includes('csv');
+                const hasXLSX = (typeof XLSX !== 'undefined');
+
+                // Если нет XLSX-библиотеки, умеем обработать хотя бы CSV
+                if (!hasXLSX && !isCSV) {
+                    showError('Не удалось прочитать файл: библиотека XLSX не загружена. Откройте страницу с интернетом или загрузите CSV.');
+                    return;
+                }
+
+                // CSV читаем без XLSX
+                if (isCSV && !hasXLSX) {
+                    const reader = new FileReader();
+                    reader.onload = function(ev){
+                        try {
+                            const text = ev.target.result || '';
+                            rawData = parseCSV(text);
+                            if (!rawData.length) return showError('CSV пустой или не распознан');
+
+                            filterCache = {}; Object.keys(filterTimeouts).forEach(k => clearTimeout(filterTimeouts[k]));
+                            filterTimeouts = {}; dataIndex = {};
+
+                            const now = new Date();
+                            const timeStr = now.toLocaleString('ru-RU', {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+                            try {
+                                localStorage.setItem('dashboardData', JSON.stringify(rawData));
+                                localStorage.setItem('dashboardTime', timeStr);
+                            } catch(e) {}
+                            showData();
+                        } catch(err){
+                            console.error(err);
+                            showError('Ошибка чтения CSV: ' + err.message);
+                        }
+                    };
+                    reader.onerror = function(err){ showError('Ошибка FileReader (CSV)'); };
+                    reader.readAsText(file);
+                    return;
+                }
+
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    try {
+                        console.log('📁 Начало обработки файла...');
+                        const data = event.target.result;
+                        console.log('🔍 Данные полученные, размер буфера:', data.byteLength);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        console.log('📊 Рабочая книга прочитана, листы:', workbook.SheetNames);
+                        
+                        if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+                            showError('Ошибка: файл не содержит листов');
+                            return;
+                        }
+                        
+                        const sheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[sheetName];
+                        
+                        if (!worksheet) {
+                            showError('Ошибка: не удалось прочитать лист');
+                            return;
+                        }
+                        
+                        
+                        rawData = XLSX.utils.sheet_to_json(worksheet, { defval: '', raw: false });
+                        // Предрасчёт дат для быстрых фильтров
+                        for (let i = 0; i < rawData.length; i++) {
+                            const r = rawData[i];
+                            r.__assignTs = parseAnyDateToTs(r['Дата назначения']);
+                            r.__completeTs = parseAnyDateToTs(r['Дата завершения']);
+                        }
+
+                        console.log('✓ Загружено записей:', rawData.length);
+                        console.log('📋 Первая запись:', rawData[0]);
+
+                        if (rawData.length > 0) {
+                            console.log('✅ Парсинг успешен! Загружено записей:', rawData.length);
+                            console.log('📋 Структура данных:', Object.keys(rawData[0] || {}));
+                            // Очищаем кэш и таймауты при загрузке новых данных
+                            filterCache = {};
+                            Object.keys(filterTimeouts).forEach(key => clearTimeout(filterTimeouts[key]));
+                            filterTimeouts = {};
+                            dataIndex = {};
+
+                            
+                            const now = new Date();
+                            const timeStr = now.toLocaleString('ru-RU', { 
+                                year: 'numeric', 
+                                month: '2-digit', 
+                                day: '2-digit',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                second: '2-digit'
+                            });
+                            
+                            const compressedData = JSON.stringify(rawData);
+                            const sizeInMB = new Blob([compressedData]).size / (1024 * 1024);
+                            console.log('Размер данных:', sizeInMB.toFixed(2), 'МБ');
+                            
+                            if (sizeInMB > 5) {
+                                console.log('💾 Размер > 5МБ, сохраняем в IndexedDB...');
+                                // Очищаем localStorage при загрузке больших файлов
+                                try { 
+                                    localStorage.removeItem('dashboardData'); 
+                                    localStorage.removeItem('dashboardTime');
+                                } catch(e) {}
+                                saveToIndexedDB(rawData, timeStr);
+                            } else {
+                                try {
+                                    console.log('💾 Сохраняем ' + sizeInMB.toFixed(2) + ' МБ в localStorage...');
+                                    // Проверяем доступ к localStorage
+                                    const test = '__storage_test__';
+                                    localStorage.setItem(test, test);
+                                    localStorage.removeItem(test);
+                                    
+                                    localStorage.setItem('dashboardData', compressedData);
+                                    localStorage.setItem('dashboardTime', timeStr);
+                                    console.log('✅ Данные успешно сохранены в localStorage!');
+                                    console.log('🎯 Вызываем showData()...');
+                                    showData();
+
+                                } catch (storageError) {
+                                    console.error('Ошибка сохранения в localStorage:', storageError);
+                                    if (storageError.name === 'QuotaExceededError') {
+                                        console.log('localStorage переполнена, используем IndexedDB');
+                                        try { localStorage.clear(); } catch(e) {}
+                                        saveToIndexedDB(rawData, timeStr);
+                                    } else {
+                                        console.error('Критическая ошибка хранилища:', storageError.message);
+                                        showError('Ошибка сохранения: ' + storageError.message);
+                                    }
+                                }
+
+                            }
+                        } else {
+                            console.warn('⚠️ Файл пуст или не содержит данных');
+                            showError('Файл пуст или содержит неверную структуру');
+                        }
+                    } catch (error) {
+                        console.error('❌ Критическая ошибка загрузки:', error);
+                        showError('Ошибка при чтении файла: ' + error.message);
+                    }
+                };
+                
+                reader.onerror = function(error) {
+                    console.error('❌ Ошибка FileReader:', error);
+                    showError('❌ Ошибка при чтении файла: ' + error.message);
+                };
+                
+                reader.onabort = function(error) {
+                    console.error('❌ Чтение файла прервано:', error);
+                    showError('Чтение файла прервано');
+                };
+                
+                reader.onprogress = function(event) {
+                    if (event.lengthComputable) {
+                        const percent = Math.round((event.loaded / event.total) * 100);
+                        document.getElementById('fileStatus').textContent = `⏳ Загрузка... ${percent}%`;
+                    }
+                };
+                
+                console.log('🚀 Начинаем читать файл как ArrayBuffer...');
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        // Проверка браузера и запрос разрешения на доступ к памяти
+        function checkBrowserSupport() {
+            if (typeof XLSX === 'undefined') {
+                console.error('XLSX библиотека не загружена');
+                document.getElementById('fileStatus').textContent = '⚠️ Ожидание загрузки библиотеки...';
+                return false;
+            }
+            console.log('✓ XLSX библиотека загружена');
+            return true;
+        }
+
+        // IndexedDB для больших файлов
+        function saveToIndexedDB(data, timeStr) {
+
+            if (!window.indexedDB) {
+                showError('IndexedDB не поддерживается. Используйте другой браузер.');
+                return;
+            }
+            
+            // Используем версию с правильным onupgradeneeded
+            const request = indexedDB.open('DashboardDB', 2);
+            
+            request.onerror = function() {
+                console.error('Ошибка IndexedDB:', request.error);
+                showError('Ошибка: не удалось открыть базу данных IndexedDB');
+            };
+            
+            request.onupgradeneeded = function(event) {
+                try {
+                    const db = event.target.result;
+                    // Очищаем все старые хранилища
+                    while (db.objectStoreNames.length > 0) {
+                        db.deleteObjectStore(db.objectStoreNames[0]);
+                    }
+                    // Создаём новое хранилище
+                    db.createObjectStore('data');
+                    console.log('ObjectStore создан заново');
+                } catch (e) {
+                    console.error('Ошибка при создании ObjectStore:', e);
+                }
+            };
+            
+            request.onsuccess = function(event) {
+                try {
+                    const db = event.target.result;
+                    const transaction = db.transaction(['data'], 'readwrite');
+                    const store = transaction.objectStore('data');
+                    
+                    store.put({ data: data, time: timeStr }, 'dashboardData');
+                    
+                    transaction.oncomplete = function() {
+                        console.log('Данные успешно сохранены в IndexedDB');
+                        document.getElementById('fileStatus').textContent = `✓ Загружено ${data.length} записей`;
+                        document.getElementById('fileStatus').classList.add('loaded');
+                        document.getElementById('lastUploadTime').textContent = timeStr;
+                        
+                        rawData = data;
+                        document.getElementById('controlsPanel').style.display = 'block';
+                        document.getElementById('metricsPanel').style.display = 'grid';
+                        document.getElementById('tablePanel').style.display = 'block';
+            const cp = document.getElementById('contentPanel');
+            if (cp) cp.style.display = 'none';
+                        
+                        filterCache = {};
+                        filterTimeouts = {};
+                        populateFilters();
+                        updateDashboard();
+
+                    };
+                    
+                    transaction.onerror = function() {
+                        console.error('Ошибка транзакции IndexedDB:', transaction.error);
+                        showError('Ошибка при сохранении данных');
+                    };
+                } catch (e) {
+                    console.error('Ошибка при работе с IndexedDB:', e);
+                    showError('Ошибка при сохранении данных: ' + e.message);
+                }
+            };
+        }
+
+        // Восстановление из IndexedDB при загрузке
+        function restoreFromIndexedDB(callback) {
+            if (!window.indexedDB) {
+                console.log('IndexedDB не поддерживается');
+                callback();
+                return;
+            }
+            
+            const request = indexedDB.open('DashboardDB', 2);
+            
+            request.onerror = function() {
+                console.error('Ошибка при открытии IndexedDB:', request.error);
+                callback();
+            };
+            
+            request.onupgradeneeded = function(event) {
+                try {
+                    const db = event.target.result;
+                    if (!db.objectStoreNames.contains('data')) {
+                        db.createObjectStore('data');
+                    }
+                } catch (e) {
+                    console.error('Ошибка:', e);
+                }
+            };
+            
+            request.onsuccess = function(event) {
+                try {
+                    const db = event.target.result;
+                    const transaction = db.transaction(['data'], 'readonly');
+                    const store = transaction.objectStore('data');
+                    const getRequest = store.get('dashboardData');
+                    
+                    getRequest.onsuccess = function() {
+                        if (getRequest.result) {
+                            console.log('Данные восстановлены из IndexedDB');
+                            rawData = getRequest.result.data;
+                            document.getElementById('lastUploadTime').textContent = getRequest.result.time;
+                        }
+                        callback();
+                    };
+                    
+                    getRequest.onerror = function() {
+                        console.error('Ошибка при чтении из IndexedDB');
+                        callback();
+                    };
+                } catch (e) {
+                    console.error('Ошибка при работе с IndexedDB:', e);
+                    callback();
+                }
+            };
+        }
+
+        function showError(message) {
+            console.error('🔴 Ошибка:', message);
+            const status = document.getElementById('fileStatus');
+            status.textContent = message;
+            status.classList.add('error');
+            status.classList.remove('loaded');
+        }
+
+        function populateFilters() {
+            if (rawData.length === 0) return;
+            
+            console.time('Инициализация фильтров');
+            
+            // Используем Set для уникальности (быстрее чем new Set + filter + sort)
+            const parentDeptSet = new Set();
+            const departmentSet = new Set();
+            const positionSet = new Set();
+            const courseSet = new Set();
+            const userSet = new Set();
+            
+            // Одноразовый проход для индексирования и фильтрации
+            for (let i = 0; i < rawData.length; i++) {
+                const r = rawData[i];
+                if (r['Родительский отдел']) parentDeptSet.add(r['Родительский отдел']);
+                if (r['Отдел']) departmentSet.add(r['Отдел']);
+                if (r['Должность']) positionSet.add(r['Должность']);
+                if (r['Название квеста']) courseSet.add(r['Название квеста']);
+                if (r['ФИО студента']) userSet.add(r['ФИО студента']);
+            }
+            
+            filterOptions = {
+                parentDept: Array.from(parentDeptSet).sort(),
+                department: Array.from(departmentSet).sort(),
+                position: Array.from(positionSet).sort(),
+                course: Array.from(courseSet).sort(),
+                user: Array.from(userSet).sort()
+            };
+            
+            // Создаём индекс для быстрого поиска по курсам
+            buildCourseIndex();
+            
+            console.timeEnd('Инициализация фильтров');
+            console.log('Фильтры инициализированы');
+        }
+
+        function buildCourseIndex() {
+            dataIndex = {};
+            for (let i = 0; i < rawData.length; i++) {
+                const course = rawData[i]['Название квеста'] || '';
+                if (course) {
+                    if (!dataIndex[course]) {
+                        dataIndex[course] = [];
+                    }
+                    dataIndex[course].push(i);
+                }
+            }
+            console.log('Индекс курсов построен');
+        }
+
+
+        function showFilterDropdown(type) {
+            if (filterTimeouts[type]) clearTimeout(filterTimeouts[type]);
+            
+            // Увеличиваем debounce для курсов (они медленнее)
+            const delay = type === 'course' ? 200 : 100;
+            
+            filterTimeouts[type] = setTimeout(function() {
+                const inputIds = {
+                    'parentDept': 'parentDeptSearch',
+                    'department': 'departmentSearch',
+                    'position': 'positionSearch',
+                    'course': 'courseSearch',
+                    'user': 'userSearch'
+                };
+                
+                const dropdownIds = {
+                    'parentDept': 'parentDeptDropdown',
+                    'department': 'departmentDropdown',
+                    'position': 'positionDropdown',
+                    'course': 'courseDropdown',
+                    'user': 'userDropdown'
+                };
+                
+                const searchInput = document.getElementById(inputIds[type]);
+                const dropdown = document.getElementById(dropdownIds[type]);
+                const searchTerm = searchInput.value.toLowerCase().trim();
+                const options = filterOptions[type] || [];
+                
+                const cacheKey = type + ':' + searchTerm;
+                let filtered;
+                
+                if (filterCache[cacheKey]) {
+                    filtered = filterCache[cacheKey];
+                } else {
+                    // Оптимизированная фильтрация
+                    if (searchTerm === '') {
+                        filtered = options.slice(0, 100);
+                    } else {
+                        filtered = [];
+                        for (let i = 0; i < options.length; i++) {
+                            if (options[i].toLowerCase().includes(searchTerm)) {
+                                filtered.push(options[i]);
+                                if (filtered.length >= 50) break; // Останавливаем при 50 результатах
+                            }
+                        }
+                    }
+                    filterCache[cacheKey] = filtered;
+                }
+
+                const displayItems = filtered.slice(0, 50);
+
+                if (displayItems.length > 0) {
+                    // Создаем элементы безопасно (без inline onclick), чтобы значения с кавычками/переносами не ломали JS
+                    dropdown.innerHTML = '';
+                    const frag = document.createDocumentFragment();
+                    displayItems.forEach(opt => {
+                        const item = document.createElement('div');
+                        item.className = 'search-item';
+                        item.textContent = opt;
+                        item.addEventListener('click', function(){
+                            selectFilterValue(type, opt);
+                        });
+                        frag.appendChild(item);
+                    });
+                    dropdown.appendChild(frag);
+                    dropdown.classList.add('active');
+                } else {
+                    dropdown.innerHTML = '<div class="search-item" style="color: #999;">Нет результатов</div>';
+                    dropdown.classList.add('active');
+                }
+            }, delay);
+        }
+
+
+        function selectFilterValue(type, value) {
+            if (value === 'Нет результатов') return;
+            
+            const searchId = type === 'parentDept' ? 'parentDeptSearch' : 
+                            type === 'department' ? 'departmentSearch' :
+                            type === 'position' ? 'positionSearch' :
+                            type === 'course' ? 'courseSearch' : 'userSearch';
+            
+            const dropdownId = type === 'parentDept' ? 'parentDeptDropdown' : 
+                              type === 'department' ? 'departmentDropdown' :
+                              type === 'position' ? 'positionDropdown' :
+                              type === 'course' ? 'courseDropdown' : 'userDropdown';
+            
+            document.getElementById(searchId).value = value;
+            document.getElementById(dropdownId).classList.remove('active');
+            applyFilters();
+        }
+
+        function closeAllDropdowns() {
+            ['parentDeptDropdown','departmentDropdown','positionDropdown','courseDropdown','userDropdown'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.remove('active');
+            });
+        }
+
+        // Закрываем выпадающие списки при клике вне фильтров
+        document.addEventListener('click', function(e){
+            const t = e.target;
+            const isInside = t.closest && t.closest('.control-group');
+            if (!isInside) closeAllDropdowns();
+        });
+
+        // Закрыть по Esc
+        document.addEventListener('keydown', function(e){
+            if (e.key === 'Escape') closeAllDropdowns();
+        });
+
+
+        function resetFilters() {
+            document.getElementById('parentDeptSearch').value = '';
+            document.getElementById('departmentSearch').value = '';
+            document.getElementById('positionSearch').value = '';
+            document.getElementById('courseSearch').value = '';
+            document.getElementById('userSearch').value = '';
+            document.getElementById('assignFrom').value = '';
+            document.getElementById('assignTo').value = '';
+            document.getElementById('completeFrom').value = '';
+            document.getElementById('completeTo').value = '';
+            closeAllDropdowns();
+            updateDashboard();
+        }
+
+        function applyFilters() {
+            console.time('Применение фильтров');
+
+            const parentDept = document.getElementById('parentDeptSearch').value.trim();
+            const dept = document.getElementById('departmentSearch').value.trim();
+            const pos = document.getElementById('positionSearch').value.trim();
+            const course = document.getElementById('courseSearch').value.trim();
+            const user = document.getElementById('userSearch').value.trim();
+
+            const assignFromV = document.getElementById('assignFrom').value;
+            const assignToV = document.getElementById('assignTo').value;
+            const completeFromV = document.getElementById('completeFrom').value;
+            const completeToV = document.getElementById('completeTo').value;
+
+            const assignFromTs = parseAnyDateToTs(assignFromV);
+            const assignToTs = parseAnyDateToTs(assignToV);
+            const completeFromTs = parseAnyDateToTs(completeFromV);
+            const completeToTs = parseAnyDateToTs(completeToV);
+
+            const assignToEnd = (assignToTs !== null) ? (assignToTs + 86399999) : null;
+            const completeToEnd = (completeToTs !== null) ? (completeToTs + 86399999) : null;
+
+
+            const parentDeptLC = parentDept.toLowerCase();
+            const deptLC = dept.toLowerCase();
+            const posLC = pos.toLowerCase();
+            const courseLC = course.toLowerCase();
+            const userLC = user.toLowerCase();
+
+            filteredData = rawData.filter(row => {
+                if (parentDeptLC) {
+                    const v = String(row['Родительский отдел'] || '').toLowerCase();
+                    if (!v.includes(parentDeptLC)) return false;
+                }
+                if (deptLC) {
+                    const v = String(row['Отдел'] || '').toLowerCase();
+                    if (!v.includes(deptLC)) return false;
+                }
+                if (posLC) {
+                    const v = String(row['Должность'] || '').toLowerCase();
+                    if (!v.includes(posLC)) return false;
+                }
+                if (courseLC) {
+                    const v = String(row['Название квеста'] || '').toLowerCase();
+                    if (!v.includes(courseLC)) return false;
+                }
+                if (userLC) {
+                    const v = String(row['ФИО студента'] || '').toLowerCase();
+                    if (!v.includes(userLC)) return false;
+                }
+
+                // Фильтры по датам
+                if (assignFromTs !== null || assignToEnd !== null) {
+                    const t = row.__assignTs !== undefined ? row.__assignTs : parseAnyDateToTs(row['Дата назначения']);
+                    if (assignFromTs !== null && (t === null || t < assignFromTs)) return false;
+                    if (assignToEnd !== null && (t === null || t > assignToEnd)) return false;
+                }
+                if (completeFromTs !== null || completeToEnd !== null) {
+                    const t = row.__completeTs !== undefined ? row.__completeTs : parseAnyDateToTs(row['Дата завершения']);
+                    if (completeFromTs !== null && (t === null || t < completeFromTs)) return false;
+                    if (completeToEnd !== null && (t === null || t > completeToEnd)) return false;
+                }
+                return true;
+            });
+
+            console.timeEnd('Применение фильтров');
+            updateMetrics();
+            updateBreakdown();
+            updateTable();
+        }
+
+
+        function updateDashboard() {
+            applyFilters();
+        }
+
+        function updateMetrics() {
+            document.getElementById('totalCount').textContent = filteredData.length;
+            const completed = filteredData.filter(r => r['Завершен'] === 'Да').length;
+            document.getElementById('completedCount').textContent = completed;
+            const overdue = filteredData.filter(r => r['Просрочен'] === 'Да').length;
+            document.getElementById('overdueCount').textContent = overdue;
+            const avgProg = filteredData.length > 0
+                ? Math.round(filteredData.reduce((sum, r) => sum + (parseFloat(r['Процент прохождения квеста']) || 0), 0) / filteredData.length)
+                : 0;
+            document.getElementById('avgProgress').textContent = avgProg + '%';
+        }
+
+        function updateBreakdown() {
+            const panel = document.getElementById('breakdownPanel');
+            const content = document.getElementById('breakdownContent');
+            const titleEl = document.getElementById('breakdownTitle');
+            if (!panel || !content || !titleEl) return;
+
+            // Приоритет: Курс -> Отдел -> Родительский отдел
+            const course = (document.getElementById('courseSearch')?.value || '').trim();
+            const dept = (document.getElementById('departmentSearch')?.value || '').trim();
+            const parentDept = (document.getElementById('parentDeptSearch')?.value || '').trim();
+
+            let mode = null;
+            let groupBy = null;
+            let label = '';
+
+            if (course) {
+                mode = 'course';
+                groupBy = 'Отдел';
+                label = 'Разбивка по отделам для курса: ' + course;
+            } else if (dept) {
+                mode = 'department';
+                groupBy = 'Должность';
+                label = 'Разбивка по должностям для отдела: ' + dept;
+            } else if (parentDept) {
+                mode = 'parentDept';
+                groupBy = 'Отдел';
+                label = 'Разбивка по отделам для родительского отдела: ' + parentDept;
+            }
+
+            if (!mode) {
+                breakdownState = { mode: null, groupBy: null, label: '', rows: [], page: 1, pageSize: breakdownState.pageSize || 20, extra: {} };
+                panel.style.display = 'none';
+                content.innerHTML = '';
+                return;
+            }
+
+            // Группировка на основе УЖЕ отфильтрованных данных
+            const map = new Map();
+            for (let i = 0; i < filteredData.length; i++) {
+                const r = filteredData[i];
+                const key = String(r[groupBy] || '').trim() || '—';
+                let obj = map.get(key);
+                if (!obj) { obj = { total: 0, completed: 0 }; map.set(key, obj); }
+                obj.total++;
+                if (r['Завершен'] === 'Да') obj.completed++;
+            }
+
+            const rows = Array.from(map.entries())
+                .map(([k, v]) => ({ name: k, total: v.total, completed: v.completed, notCompleted: v.total - v.completed }))
+                .filter(x => x.total > 0)
+                .sort((a,b) => b.total - a.total);
+
+            // Итог по текущему выбору (по записям)
+            const totalAll = filteredData.length;
+            const completedAll = filteredData.reduce((acc,r)=> acc + (r['Завершен']==='Да' ? 1:0), 0);
+            const notCompletedAll = totalAll - completedAll;
+            const pDoneAll = totalAll ? Math.round((completedAll/totalAll)*100) : 0;
+            const pNotAll = totalAll ? (100 - pDoneAll) : 0;
+
+            // Общее по студентам (нужно для режима "Отдел")
+            let studentSummary = null;
+            let studentRows = null;
+            if (mode === 'department') {
+                // Считаем статус по курсам на студента (уникальные курсы) + должность + список курсов
+                const byStudent = new Map(); // fio -> { position: string, courses: Map(course -> {done:boolean, assignTs:number|null, assignDate:string}) }
+                for (let i = 0; i < filteredData.length; i++) {
+                    const r = filteredData[i];
+                    const fio = String(r['ФИО студента'] || '').trim();
+                    if (!fio) continue;
+                    const pos = String(r['Должность'] || '').trim();
+                    const courseName = String(r['Название квеста'] || '').trim() || '—';
+                    const done = (r['Завершен'] === 'Да');
+                    const assignStr = String(r['Дата назначения'] || '').trim();
+                    const assignTs = (r.__assignTs !== undefined) ? r.__assignTs : parseAnyDateToTs(assignStr);
+
+                    let s = byStudent.get(fio);
+                    if (!s) {
+                        s = { position: pos || '', courses: new Map() };
+                        byStudent.set(fio, s);
+                    } else if (!s.position && pos) {
+                        s.position = pos;
+                    }
+
+                    let c = s.courses.get(courseName);
+                    if (!c) {
+                        c = { done: false, assignTs: (assignTs === undefined ? null : assignTs), assignDate: assignStr || '' };
+                        s.courses.set(courseName, c);
+                    }
+
+                    // Выбираем наиболее раннюю дату назначения (если есть)
+                    if (assignTs !== null && assignTs !== undefined) {
+                        if (c.assignTs === null || c.assignTs === undefined || assignTs < c.assignTs) {
+                            c.assignTs = assignTs;
+                            c.assignDate = assignStr || '';
+                        }
+                    }
+
+                    if (done) c.done = true;
+                }
+
+                const totalStudents = byStudent.size;
+                let completedStudents = 0;
+                let notCompletedStudents = 0;
+
+                // Детализация по студентам
+                const rows = [];
+                byStudent.forEach((studentObj, fio) => {
+                    const courseMap = studentObj.courses;
+                    const assigned = courseMap.size;
+                    let completed = 0;
+                    const courseList = [];
+                    courseMap.forEach((v, course) => {
+                        if (v.done === true) completed++;
+                        courseList.push({
+                            course,
+                            status: v.done === true ? 'Пройден' : 'Не пройден',
+                            assignedDate: v.assignDate || (v.assignTs ? formatTsToDate(v.assignTs) : '')
+                        });
+                    });
+                    courseList.sort((a,b)=> a.course.localeCompare(b.course,'ru'));
+
+                    const notCompleted = assigned - completed;
+                    if (assigned > 0 && completed === assigned) completedStudents++;
+                    else notCompletedStudents++;
+
+                    rows.push({
+                        fio,
+                        position: studentObj.position || '—',
+                        assigned,
+                        completed,
+                        notCompleted,
+                        pct: assigned ? Math.round((completed/assigned)*100) : 0,
+                        courses: courseList
+                    });
+                });
+
+                const pDoneStudents = totalStudents ? Math.round((completedStudents/totalStudents)*100) : 0;
+                const pNotStudents = totalStudents ? (100 - pDoneStudents) : 0;
+
+                studentSummary = {
+                    deptName: dept,
+                    totalStudents,
+                    completedStudents,
+                    notCompletedStudents,
+                    pDoneStudents,
+                    pNotStudents
+                };
+
+                studentRows = rows.sort((a,b) => (b.assigned - a.assigned) || (b.completed - a.completed) || a.fio.localeCompare(b.fio,'ru'));
+            }
+
+            breakdownState.mode = mode;
+            breakdownState.groupBy = groupBy;
+            breakdownState.label = label;
+            breakdownState.rows = rows;
+            breakdownState.extra = {
+                totalAll, completedAll, notCompletedAll, pDoneAll, pNotAll,
+                course, dept, parentDept,
+                studentSummary,
+                studentRows
+            };
+
+            // При смене режима/фильтра сбрасываем страницу
+            if (breakdownState.page < 1) breakdownState.page = 1;
+            if (mode !== breakdownState._lastMode || label !== breakdownState._lastLabel) {
+                breakdownState.page = 1;
+                breakdownState._lastMode = mode;
+                breakdownState._lastLabel = label;
+            }
+
+            titleEl.textContent = label;
+
+            if (!rows.length) {
+                panel.style.display = 'block';
+                content.innerHTML = '<div class="empty-state"><p>Нет данных для разбивки</p></div>';
+                return;
+            }
+
+            renderBreakdown();
+            panel.style.display = 'block';
+        }
+
+        function renderBreakdown() {
+            const content = document.getElementById('breakdownContent');
+            if (!content) return;
+
+            const rows = breakdownState.rows || [];
+            const { totalAll, completedAll, notCompletedAll, pDoneAll, pNotAll, studentSummary, studentRows } = breakdownState.extra || {};
+
+            const summaryHtml = `<div style="margin: 6px 0 14px; color:#555; font-size:13px;">Итого: <b>${pDoneAll||0}%</b> завершили (${completedAll||0}/${totalAll||0}), <b>${pNotAll||0}%</b> не завершили (${notCompletedAll||0}/${totalAll||0}).</div>`;
+
+            // Пагинация нужна только для режима "Курс" (много отделов)
+            const needPaging = breakdownState.mode === 'course';
+            const pageSize = breakdownState.pageSize || 20;
+            const totalPages = needPaging ? Math.max(1, Math.ceil(rows.length / pageSize)) : 1;
+            if (breakdownState.page > totalPages) breakdownState.page = totalPages;
+            const page = breakdownState.page || 1;
+
+            const visible = needPaging ? rows.slice((page-1)*pageSize, (page-1)*pageSize + pageSize) : rows;
+
+            // Controls
+            let controls = '';
+            if (needPaging) {
+                controls = `
+                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin: 6px 0 12px;">
+                    <button class="btn-reset" style="padding:8px 12px;" onclick="breakdownPrevPage()">◀</button>
+                    <div style="color:#555; font-size:13px;">Страница <b>${page}</b> из <b>${totalPages}</b></div>
+                    <button class="btn-reset" style="padding:8px 12px;" onclick="breakdownNextPage()">▶</button>
+                    <div style="margin-left:auto; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                        <label style="color:#666; font-size:12px;">На странице:</label>
+                        <select onchange="breakdownSetPageSize(this.value)" style="padding:8px 10px; border:1px solid #ddd; border-radius:6px; font-size:13px;">
+                            ${[10,20,50,100].map(n=>`<option value="${n}" ${n===pageSize?'selected':''}>${n}</option>`).join('')}
+                        </select>
+                        <button class="btn-download" style="padding:8px 12px;" onclick="downloadBreakdown()">📥 Скачать разбивку</button>
+                    </div>
+                </div>`;
+            } else {
+                // download for non-course breakdown тоже полезен
+                controls = `<div style="display:flex; justify-content:flex-end; margin: 0 0 10px;"><button class="btn-download" style="padding:8px 12px;" onclick="downloadBreakdown()">📥 Скачать разбивку</button></div>`;
+            }
+
+            // Table
+            let h = summaryHtml + controls + '<div style="overflow:auto;">';
+            h += '<table style="width:100%; border-collapse: collapse; font-size: 13px;">';
+            h += '<thead><tr>';
+            h += `<th style="padding:10px; text-align:left;">${escapeHtml(breakdownState.groupBy || '')}</th>`;
+            const showTotalCol = breakdownState.mode !== 'department';
+            h += '<th style="padding:10px; text-align:left;">Завершили</th>';
+            h += '<th style="padding:10px; text-align:left;">Не завершили</th>';
+            if (showTotalCol) h += '<th style="padding:10px; text-align:left;">Всего</th>';
+            h += '</tr></thead><tbody>';
+
+            for (let i = 0; i < visible.length; i++) {
+                const r = visible[i];
+                const pDone = r.total ? Math.round((r.completed / r.total) * 100) : 0;
+                const pNot = 100 - pDone;
+                h += '<tr>';
+                h += `<td style="padding:10px; border-bottom:1px solid #e9ecef; color:#444;">${escapeHtml(r.name)}</td>`;
+                h += `<td style="padding:10px; border-bottom:1px solid #e9ecef;">${pDone}%</td>`;
+                h += `<td style="padding:10px; border-bottom:1px solid #e9ecef;">${pNot}%</td>`;
+                if (showTotalCol) h += `<td style="padding:10px; border-bottom:1px solid #e9ecef;">${r.total}</td>`;
+                h += '</tr>';
+            }
+
+            h += '</tbody></table></div>';
+
+            // Доп. блок: по студентам отдела (после разбивки по должностям)
+            if (breakdownState.mode === 'department' && studentSummary) {
+                h += `<div style="margin-top: 14px; padding: 14px; border:1px solid #e9ecef; border-radius: 10px; background:#fafbff;">
+                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                            <div style="font-weight:700; color:#333;">Общие данные по студентам отдела</div>
+                            <button class="btn-download" style="margin-left:auto; padding:8px 12px;" onclick="downloadDeptStudentsSummary()">📥 Скачать только общие</button>
+                        </div>
+                        <div style="margin-top:10px; color:#555; font-size:13px;">
+                            Отдел: <b>${escapeHtml(studentSummary.deptName||'')}</b><br>
+                            Завершили: <b>${studentSummary.pDoneStudents}%</b> (${studentSummary.completedStudents}/${studentSummary.totalStudents})<br>
+                            Не завершили: <b>${studentSummary.pNotStudents}%</b> (${studentSummary.notCompletedStudents}/${studentSummary.totalStudents})
+                        </div>
+                      </div>`;
+
+                if (studentRows && studentRows.length) {
+                    h += `<div style="margin-top:12px; overflow:auto;">
+                            <div style="font-weight:700; color:#333; margin: 8px 0 10px;">Студенты отдела (по ФИО)</div>
+                            <table style="width:100%; border-collapse: collapse; font-size: 13px; background:#fff; border:1px solid #e9ecef; border-radius: 10px; overflow:hidden;">
+                                <thead>
+                                    <tr>
+                                        <th style="padding:10px; text-align:left; background:#f6f7ff;">ФИО</th>
+                                        <th style="padding:10px; text-align:left; background:#f6f7ff;">Должность</th>
+                                        <th style="padding:10px; text-align:left; background:#f6f7ff;">Курсов назначено</th>
+                                        <th style="padding:10px; text-align:left; background:#f6f7ff;">Пройдено</th>
+                                        <th style="padding:10px; text-align:left; background:#f6f7ff;">Не пройдено</th>
+                                        <th style="padding:10px; text-align:left; background:#f6f7ff;">Обученность</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${studentRows.map(r => {
+                                        const key = encodeURIComponent(r.fio);
+                                        const isOpen = !!(breakdownState.extra && breakdownState.extra._expanded && breakdownState.extra._expanded.has(r.fio));
+                                        const toggleIcon = isOpen ? '▾' : '▸';
+                                        const mainRow = `
+                                        <tr>
+                                            <td style="padding:10px; border-bottom:1px solid #e9ecef; color:#444;">
+                                                <button class="link-like student-toggle" data-fio="${key}" style="all:unset; cursor:pointer; color:#3b57d0; font-weight:600;">${toggleIcon} ${escapeHtml(r.fio)}</button>
+                                            </td>
+                                            <td style="padding:10px; border-bottom:1px solid #e9ecef; color:#444;">${escapeHtml(r.position || '—')}</td>
+                                            <td style="padding:10px; border-bottom:1px solid #e9ecef;">${r.assigned}</td>
+                                            <td style="padding:10px; border-bottom:1px solid #e9ecef;">${r.completed}</td>
+                                            <td style="padding:10px; border-bottom:1px solid #e9ecef;">${r.notCompleted}</td>
+                                            <td style="padding:10px; border-bottom:1px solid #e9ecef;">${r.pct}%</td>
+                                        </tr>`;
+
+                                        let detailsRow = '';
+                                        if (isOpen) {
+                                            const courses = Array.isArray(r.courses) ? r.courses : [];
+                                            const rowsHtml = courses.map(c => `
+                                                <tr>
+                                                    <td style="padding:8px 10px; border-bottom:1px solid #eef1ff;">${escapeHtml(c.course)}</td>
+                                                    <td style="padding:8px 10px; border-bottom:1px solid #eef1ff;">${escapeHtml(c.status)}</td>
+                                                    <td style="padding:8px 10px; border-bottom:1px solid #eef1ff;">${escapeHtml(c.assignedDate || '')}</td>
+                                                </tr>`).join('') || `<tr><td colspan="3" style="padding:10px; color:#777;">Нет назначенных курсов</td></tr>`;
+
+                                            detailsRow = `
+                                            <tr>
+                                                <td colspan="6" style="padding:0; border-bottom:1px solid #e9ecef; background:#fbfcff;">
+                                                    <div style="padding:12px 12px 10px;">
+                                                        <div style="font-weight:700; color:#333; margin-bottom:8px;">Назначенные курсы</div>
+                                                        <div style="overflow:auto; border:1px solid #eef1ff; border-radius:10px; background:#fff;">
+                                                            <table style="width:100%; border-collapse:collapse; font-size:13px;">
+                                                                <thead>
+                                                                    <tr>
+                                                                        <th style="padding:8px 10px; text-align:left; background:#f6f7ff;">Курс</th>
+                                                                        <th style="padding:8px 10px; text-align:left; background:#f6f7ff;">Статус</th>
+                                                                        <th style="padding:8px 10px; text-align:left; background:#f6f7ff;">Дата назначения</th>
+                                                                    </tr>
+                                                                </thead>
+                                                                <tbody>
+                                                                    ${rowsHtml}
+                                                                </tbody>
+                                                            </table>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                            </tr>`;
+                                        }
+
+                                        return mainRow + detailsRow;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                          </div>`;
+                }
+            }
+
+            content.innerHTML = h;
+            setupBreakdownInteractivity();
+
+        }
+
+        function setupBreakdownInteractivity() {
+            const content = document.getElementById('breakdownContent');
+            if (!content || content.__hasStudentToggle) return;
+            content.__hasStudentToggle = true;
+
+            content.addEventListener('click', function(e) {
+                const btn = e.target.closest('.student-toggle');
+                if (!btn) return;
+                const fio = decodeURIComponent(btn.getAttribute('data-fio') || '');
+                if (!fio) return;
+                if (!breakdownState.extra) breakdownState.extra = {};
+                if (!breakdownState.extra._expanded) breakdownState.extra._expanded = new Set();
+                const s = breakdownState.extra._expanded;
+                if (s.has(fio)) s.delete(fio); else s.add(fio);
+                renderBreakdown();
+            });
+        }
+
+
+        function breakdownPrevPage() {
+            if (breakdownState.page > 1) {
+                breakdownState.page--;
+                renderBreakdown();
+            }
+        }
+        function breakdownNextPage() {
+            const rows = breakdownState.rows || [];
+            const ps = breakdownState.pageSize || 20;
+            const totalPages = Math.max(1, Math.ceil(rows.length / ps));
+            if (breakdownState.page < totalPages) {
+                breakdownState.page++;
+                renderBreakdown();
+            }
+        }
+        function breakdownSetPageSize(n) {
+            const v = parseInt(n, 10);
+            breakdownState.pageSize = Number.isFinite(v) ? v : 20;
+            breakdownState.page = 1;
+            renderBreakdown();
+        }
+
+        function downloadBreakdown() {
+            if (typeof XLSX === 'undefined') {
+                alert('Библиотека XLSX не загружена. Проверь интернет или блокировки CDN.');
+                return;
+            }
+            const rows = breakdownState.rows || [];
+            if (!rows.length) {
+                alert('Нет данных для скачивания');
+                return;
+            }
+            const groupCol = breakdownState.groupBy || 'Группа';
+            const out = rows.map(r => {
+                const pDone = r.total ? Math.round((r.completed / r.total) * 100) : 0;
+                const pNot = 100 - pDone;
+                return {
+                    [groupCol]: r.name,
+                    'Завершили (%)': pDone,
+                    'Не завершили (%)': pNot,
+                    'Завершили (шт)': r.completed,
+                    'Не завершили (шт)': r.notCompleted,
+                    'Всего': r.total
+                };
+            });
+            const ws = XLSX.utils.json_to_sheet(out);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Разбивка');
+            const safeName = (breakdownState.label || 'breakdown').replace(/[^a-zA-Z0-9а-яА-Я _-]+/g, '').trim().slice(0, 60) || 'breakdown';
+            XLSX.writeFile(wb, safeName + '.xlsx');
+        }
+
+        function downloadDeptStudentsSummary() {
+            if (typeof XLSX === 'undefined') {
+                alert('Библиотека XLSX не загружена. Проверь интернет или блокировки CDN.');
+                return;
+            }
+            const ss = breakdownState.extra?.studentSummary;
+            const sr = breakdownState.extra?.studentRows;
+            if (!ss) {
+                alert('Нет данных для скачивания');
+                return;
+            }
+
+            const wb = XLSX.utils.book_new();
+
+            // 1) Общие
+            const outSummary = [{
+                'Отдел': ss.deptName,
+                'Студентов всего': ss.totalStudents,
+                'Завершили (шт)': ss.completedStudents,
+                'Не завершили (шт)': ss.notCompletedStudents,
+                'Завершили (%)': ss.pDoneStudents,
+                'Не завершили (%)': ss.pNotStudents
+            }];
+            const ws1 = XLSX.utils.json_to_sheet(outSummary);
+            XLSX.utils.book_append_sheet(wb, ws1, 'Общие');
+
+            // 2) Студенты (по ФИО)
+            if (Array.isArray(sr) && sr.length) {
+                const outStudents = sr.map(r => ({
+                    'ФИО': r.fio,
+                    'Должность': r.position || '—',
+                    'Курсов назначено': r.assigned,
+                    'Пройдено': r.completed,
+                    'Не пройдено': r.notCompleted,
+                    'Обученность (%)': r.pct
+                }));
+                const ws2 = XLSX.utils.json_to_sheet(outStudents);
+                XLSX.utils.book_append_sheet(wb, ws2, 'Студенты');
+            }
+
+            // 3) Курсы студентов (как в раскрытии по ФИО)
+            if (Array.isArray(sr) && sr.length) {
+                const outCourses = [];
+                sr.forEach(r => {
+                    const fio = r.fio;
+                    const position = r.position || '—';
+                    const courses = Array.isArray(r.courses) ? r.courses : [];
+                    courses.forEach(c => {
+                        outCourses.push({
+                            'ФИО': fio,
+                            'Должность': position,
+                            'Курс': c.course || '',
+                            'Статус': c.status || '',
+                            'Дата назначения': c.assignedDate || ''
+                        });
+                    });
+                });
+                if (outCourses.length) {
+                    const ws3 = XLSX.utils.json_to_sheet(outCourses);
+                    XLSX.utils.book_append_sheet(wb, ws3, 'Курсы');
+                }
+            }
+
+            const safeName = ('Общие по студентам ' + (ss.deptName||'')).replace(/[^a-zA-Z0-9а-яА-Я _-]+/g, '').trim().slice(0, 60) || 'dept_students_summary';
+            XLSX.writeFile(wb, safeName + '.xlsx');
+        }
+
+
+        
+        function formatTsToDate(ts) {
+            try {
+                const d = new Date(ts);
+                if (Number.isNaN(d.getTime())) return '';
+                const yyyy = d.getFullYear();
+                const mm = String(d.getMonth()+1).padStart(2,'0');
+                const dd = String(d.getDate()).padStart(2,'0');
+                return `${dd}.${mm}.${yyyy}`;
+            } catch(e) { return ''; }
+        }
+
+function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function updateCharts() {
+            // Блоки разбивки по отделам/должностям убраны с главного экрана.
+            const cp = document.getElementById('contentPanel');
+            if (cp) cp.style.display = 'none';
+        }
+
+
+        function renderChart(elementId, data, title) {
+            let chartHTML = '';
+            const maxValue = Math.max(...Object.values(data), 1);
+            Object.entries(data).slice(0, 15).forEach(([label, count]) => {
+                const percentage = (count / maxValue) * 100;
+                chartHTML += `
+                    <div class="chart-bar">
+                        <div class="chart-label">
+                            <span>${label.substring(0, 30)}</span>
+                            <span>${count}</span>
+                        </div>
+                        <div class="bar" style="width: ${percentage}%"></div>
+                    </div>
+                `;
+            });
+            document.getElementById(elementId).innerHTML = chartHTML || '<div class="empty-state"><p>Нет данных</p></div>';
+        }
+
+        function updateTable() {
+            console.time('Обновление таблицы');
+
+            document.getElementById('tableTitle').textContent = 'Все данные';
+
+            if (filteredData.length === 0) {
+                document.getElementById('tableContent').innerHTML = '<div class="empty-state"><p>Нет данных для отображения</p></div>';
+                return;
+            }
+
+            const columns = ['ФИО студента', 'Должность', 'Отдел', 'Родительский отдел', 'Название квеста', 'Дата назначения', 'Дата завершения', 'Процент прохождения квеста', 'Завершен', 'Просрочен'];
+            let html = '<table><thead><tr>';
+
+            for (let i = 0; i < columns.length; i++) {
+                html += `<th>${columns[i]}</th>`;
+            }
+            html += '</tr>';
+
+            // Ряд фильтров по колонкам
+            html += '<tr class="table-filter-row">';
+            for (let i = 0; i < columns.length; i++) {
+                const col = columns[i];
+                if (col === 'Дата назначения' || col === 'Дата завершения') {
+                    // Умный фильтр по датам: диапазон с календарем
+                    html += `<th>
+                        <div class="date-range-wrap">
+                            <input class="col-date-from" data-col="${col}" type="date" title="С" onchange="filterTable()" />
+                            <input class="col-date-to" data-col="${col}" type="date" title="По" onchange="filterTable()" />
+                        </div>
+                    </th>`;
+                } else {
+                    const ph = (col === 'Процент прохождения квеста') ? 'например 80' : 'фильтр...';
+                    html += `<th><input class="col-filter" data-col="${col}" type="text" placeholder="${ph}" onkeyup="filterTable()" /></th>`;
+                }
+            }
+            html += '</tr></thead><tbody>';
+
+            const maxRows = Math.min(filteredData.length, 1000);
+            for (let i = 0; i < maxRows; i++) {
+                const row = filteredData[i];
+                html += '<tr>';
+
+                for (let j = 0; j < columns.length; j++) {
+                    const col = columns[j];
+                    let value = row[col] ?? '';
+
+                    if (col === 'Завершен') {
+                        const statusClass = value === 'Да' ? 'status-completed' : 'status-not-started';
+                        html += `<td><span class="status-badge ${statusClass}">${value === 'Да' ? '✓ Да' : '◯ Нет'}</span></td>`;
+                    } else if (col === 'Просрочен') {
+                        const statusClass = value === 'Да' ? 'status-overdue' : 'status-in-progress';
+                        html += `<td><span class="status-badge ${statusClass}">${value === 'Да' ? '⚠️ Да' : '◐ Нет'}</span></td>`;
+                    } else if (col === 'Дата назначения' || col === 'Дата завершения') {
+                        const ts = (col === 'Дата назначения') ? (row.__assignTs !== undefined ? row.__assignTs : parseAnyDateToTs(row['Дата назначения']))
+                                                      : (row.__completeTs !== undefined ? row.__completeTs : parseAnyDateToTs(row['Дата завершения']));
+                        const shown = (value === null || value === undefined) ? '' : String(value);
+                        html += `<td data-ts="${ts === null ? '' : ts}">${shown}</td>`;
+                    } else if (col === 'Процент прохождения квеста') {
+                        const num = (value === '' || value === null) ? '' : String(value);
+                        html += `<td>${num}${num !== '' ? '%' : ''}</td>`;
+                    } else {
+                        html += `<td>${value}</td>`;
+                    }
+                }
+                html += '</tr>';
+            }
+
+            html += '</tbody></table>';
+            document.getElementById('tableContent').innerHTML = html;
+
+            console.timeEnd('Обновление таблицы');
+        }
+
+
+        function filterTable() {
+            const globalTerm = document.getElementById('tableSearch').value.toLowerCase().trim();
+
+            // Текстовые фильтры по колонкам
+            const textInputs = document.querySelectorAll('.col-filter');
+            const textFilters = [];
+            textInputs.forEach(inp => {
+                const v = (inp.value || '').toLowerCase().trim();
+                if (v) textFilters.push({ col: inp.getAttribute('data-col'), value: v });
+            });
+
+            // Датовые фильтры: диапазон
+            const dateFromInputs = document.querySelectorAll('.col-date-from');
+            const dateToInputs = document.querySelectorAll('.col-date-to');
+            const dateRanges = new Map(); // col -> {fromTs,toTs}
+
+            dateFromInputs.forEach(inp => {
+                const col = inp.getAttribute('data-col');
+                const v = inp.value;
+                if (!dateRanges.get(col)) dateRanges.set(col, { fromTs: null, toTs: null });
+                if (v) dateRanges.get(col).fromTs = parseAnyDateToTs(v);
+            });
+            dateToInputs.forEach(inp => {
+                const col = inp.getAttribute('data-col');
+                const v = inp.value;
+                if (!dateRanges.get(col)) dateRanges.set(col, { fromTs: null, toTs: null });
+                if (v) {
+                    const t = parseAnyDateToTs(v);
+                    dateRanges.get(col).toTs = (t === null) ? null : (t + 86399999); // включительно
+                }
+            });
+
+            // Карта индексов колонок (один раз на вызов)
+            const ths = document.querySelectorAll('table thead tr:first-child th');
+            const idxMap = {};
+            for (let i = 0; i < ths.length; i++) {
+                idxMap[(ths[i].textContent || '').trim()] = i;
+            }
+
+            const rows = document.querySelectorAll('tbody tr');
+            rows.forEach(row => {
+                const cells = row.querySelectorAll('td');
+                let ok = true;
+
+                if (globalTerm) {
+                    const text = row.textContent.toLowerCase();
+                    if (!text.includes(globalTerm)) ok = false;
+                }
+
+                if (ok && textFilters.length) {
+                    for (let k = 0; k < textFilters.length; k++) {
+                        const cf = textFilters[k];
+                        const idx = (cf.col in idxMap) ? idxMap[cf.col] : -1;
+                        const cellText = (idx >= 0 && cells[idx]) ? (cells[idx].textContent || '').toLowerCase() : '';
+                        if (!cellText.includes(cf.value)) { ok = false; break; }
+                    }
+                }
+
+                if (ok && dateRanges.size) {
+                    for (const [col, rg] of dateRanges.entries()) {
+                        if (rg.fromTs === null && rg.toTs === null) {
+                            continue;
+                        }                        const idx = (col in idxMap) ? idxMap[col] : -1;
+                        const cell = (idx >= 0) ? cells[idx] : null;
+                        const tsStr = cell ? (cell.getAttribute('data-ts') || '') : '';
+                        const ts = tsStr ? parseInt(tsStr, 10) : NaN;
+                        const t = Number.isFinite(ts) ? ts : null;
+
+                        if (rg.fromTs !== null && (t === null || t < rg.fromTs)) { ok = false; break; }
+                        if (rg.toTs !== null && (t === null || t > rg.toTs)) { ok = false; break; }
+                    }
+                }
+
+                row.style.display = ok ? '' : 'none';
+            });
+        }
+
+
+
+        function downloadData() {
+            console.time('Экспорт данных');
+            
+            if (filteredData.length === 0) {
+                alert('Нет данных для скачивания');
+                return;
+            }
+
+            const columns = ['ФИО студента', 'Должность', 'Отдел', 'Родительский отдел', 'Название квеста', 'Дата назначения', 'Дата завершения', 'Процент прохождения квеста', 'Завершен', 'Просрочен'];
+            const data = [columns];
+            
+            // Оптимизированный цикл экспорта
+            for (let i = 0; i < filteredData.length; i++) {
+                const row = filteredData[i];
+                const rowData = [];
+                for (let j = 0; j < columns.length; j++) {
+                    rowData.push(row[columns[j]] || '');
+                }
+                data.push(rowData);
+            }
+
+            const worksheet = XLSX.utils.aoa_to_sheet(data);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, 'Данные');
+            XLSX.writeFile(workbook, 'Результаты_обучения.xlsx');
+            
+            console.timeEnd('Экспорт данных');
+        }
+
+    </script>
+</body>
+</html>
